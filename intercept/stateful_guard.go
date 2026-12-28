@@ -5558,7 +5558,6 @@ func classifyShellCommandCtx(cmd string, depth int, ctx shellClassifyContext) (h
 			}
 		}
 
-		shallow := renderStmtShallow(stmt)
 		// Flag checks read the selected reading when a launcher or
 		// a command-text program supplied it: the wrapper option
 		// values in the statement text are not the child's flags.
@@ -5567,7 +5566,6 @@ func classifyShellCommandCtx(cmd string, depth int, ctx shellClassifyContext) (h
 		if readings[0].text != "" {
 			mutationText = readings[0].text
 		}
-		execExcluded := false
 		if base := strings.ToLower(wrapperProgramBase(prog)); base == "find" || base == "parallel" {
 			// The exec child may be a launcher whose decoded
 			// destination the statement text never names

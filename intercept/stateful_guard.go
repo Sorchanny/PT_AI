@@ -3008,6 +3008,14 @@ func unwrapWrapperWords(queued queuedReading) (cmd wrappedCommand, others []queu
 			}
 			continue
 		}
+		if next, ok := commandTextReadings(prog, rest); ok {
+			// ssh, gdb and make carry their command as text:
+			// the reading is that command, and several explicit
+			// commands contribute one reading each.
+			words = next[0]
+			others = append(others, next[1:]...)
+			continue
+		}
 		if !isCommandWrapperName(prog) {
 			return wrappedCommand{prog: prog, rest: rest}, others, truncated
 		}

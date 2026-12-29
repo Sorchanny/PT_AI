@@ -401,8 +401,7 @@ func openScratchMigratedDBWithDSN(t *testing.T, suffix string) (string, *DB) {
 	name := uniqueScratchDBName(strings.TrimPrefix(u.Path, "/"), suffix)
 	admin, err := cloneScratchMigratedDB(u, name)
 	if err != nil {
-		var skipErr *scratchSkipError
-		if errors.As(err, &skipErr) {
+		if skipErr, ok := errors.AsType[*scratchSkipError](err); ok {
 			SkipPGUnavailable(t, skipErr.err)
 		}
 		t.Fatal(err)
@@ -1401,9 +1400,7 @@ func TestScratchTemplateAvailabilityFailuresRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				conn, err := ln.Accept()
 				if err != nil {
@@ -1411,7 +1408,7 @@ func TestScratchTemplateAvailabilityFailuresRetry(t *testing.T) {
 				}
 				_ = conn.Close()
 			}
-		}()
+		})
 		t.Cleanup(func() {
 			_ = ln.Close()
 			wg.Wait()
@@ -1432,8 +1429,7 @@ func TestScratchTemplateAvailabilityFailuresRetry(t *testing.T) {
 
 		for attempt := 1; attempt <= 2; attempt++ {
 			_, err := state.clone(unreachableURL, fmt.Sprintf("retry_%d", attempt), ops)
-			var skipErr *scratchSkipError
-			if !errors.As(err, &skipErr) {
+			if _, ok := errors.AsType[*scratchSkipError](err); !ok {
 				t.Fatalf("attempt %d: err = %v, want *scratchSkipError", attempt, err)
 			}
 			if state.inited {

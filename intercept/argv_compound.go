@@ -1295,28 +1295,48 @@ func capshMatchesArgv(w *argvWalk, args []callWord, depth int) bool {
 
 // run0UsesViaShell reports whether the run0 options before the command
 // select the login-shell mode: --via-shell, or -i alone or in a bundle
-// of no-argument short options.
+// of no-argument short options. Option values are skipped using the
+// wrapper spec arities, so a --via-shell consumed as the value of
+// --description (or of -u) is not read as the mode flag.
 func run0UsesViaShell(opts []callWord) bool {
 	spec := wrapperSpecs["run0"]
-	for _, word := range opts {
-		if !word.Literal {
+	for i := 0; i < len(opts); i++ {
+		if !opts[i].Literal {
 			continue
 		}
-		tok := word.Value
-		if tok == "--via-shell" {
+		tok := opts[i].Value
+		switch {
+		case tok == "--":
+			return false
+		case tok == "--via-shell":
 			return true
-		}
-		if strings.HasPrefix(tok, "--") || !strings.HasPrefix(tok, "-") {
-			continue
-		}
-		for j := 1; j < len(tok); j++ {
-			ch := tok[j]
-			if ch == 'i' {
-				return true
+		case strings.HasPrefix(tok, "--"):
+			name, _, hasVal := strings.Cut(tok[2:], "=")
+			if !hasVal && spec.longArg[name] {
+				i++
 			}
-			if strings.IndexByte(spec.shortNoArg, ch) < 0 {
-				break
+		case strings.HasPrefix(tok, "-") && tok != "-":
+			for j := 1; j < len(tok); j++ {
+				ch := tok[j]
+				if ch == 'i' {
+					return true
+				}
+				if strings.IndexByte(spec.shortArg, ch) >= 0 {
+					// The rest of the bundle is the
+					// value, or the next word is.
+					if j+1 == len(tok) {
+						i++
+					}
+					break
+				}
+				if strings.IndexByte(spec.shortNoArg, ch) < 0 {
+					break
+				}
 			}
+		default:
+			// A bare word here is an option value the spec
+			// does not know about: the command words are
+			// not part of opts, so keep scanning.
 		}
 	}
 	return false

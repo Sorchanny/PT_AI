@@ -3099,5 +3099,20 @@
   "Heavy worker memory profile is no longer available. Switched to standard.": "Das Speicherprofil „Erhöht“ ist nicht mehr verfügbar. Es wurde auf „Standard“ umgestellt.",
   "Could not verify the worker memory profile. Switched to standard.": "Das Speicherprofil des Workers konnte nicht überprüft werden. Es wurde auf „Standard“ umgestellt.",
   "Task creation could not be confirmed. Check the task list before retrying.": "Die Erstellung der Aufgabe konnte nicht bestätigt werden. Prüfe die Aufgabenliste, bevor du es erneut versuchst.",
-  "The server did not confirm the heavy profile. Check the task list before retrying.": "Der Server hat das Profil „Erhöht“ nicht bestätigt. Prüfe die Aufgabenliste, bevor du es erneut versuchst."
+  "The server did not confirm the heavy profile. Check the task list before retrying.": "Der Server hat das Profil „Erhöht“ nicht bestätigt. Prüfe die Aufgabenliste, bevor du es erneut versuchst.",
+  "Target reassessment": "Ziel erneut bewerten",
+  "No reassessment requested yet.": "Noch keine erneute Bewertung angefordert.",
+  "Reassess now": "Jetzt erneut bewerten",
+  "Requesting…": "Anfrage läuft…",
+  "Last requested {time}": "Zuletzt angefordert: {time}",
+  "New assets {count}": "Neue Assets: {count}",
+  "Important endpoints {count}": "Wichtige Endpunkte: {count}",
+  "Reopened cells {count}": "Erneut geöffnete Zellen: {count}",
+  "Selected {count}": "Ausgewählt: {count}",
+  "No targets selected.": "Keine Ziele ausgewählt.",
+  "{count} more candidate(s) were left out of this bounded pass.": "{count} weitere Kandidaten wurden in diesem begrenzten Durchlauf ausgelassen.",
+  "Reopened cell": "Erneut geöffnete Zelle",
+  "Target asset": "Ziel-Asset",
+  "Previous state: {state}": "Vorheriger Status: {state}",
+  "Why: {reason}": "Grund: {reason}"
 }

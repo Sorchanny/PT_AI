@@ -3099,5 +3099,20 @@
   "Heavy worker memory profile is no longer available. Switched to standard.": "Ağır worker bellek profili artık kullanılamıyor. Standarda geçildi.",
   "Could not verify the worker memory profile. Switched to standard.": "Worker bellek profili doğrulanamadı. Standarda geçildi.",
   "Task creation could not be confirmed. Check the task list before retrying.": "Görevin oluşturulduğu doğrulanamadı. Tekrar denemeden önce görev listesini kontrol edin.",
-  "The server did not confirm the heavy profile. Check the task list before retrying.": "Sunucu ağır profili doğrulamadı. Tekrar denemeden önce görev listesini kontrol edin."
+  "The server did not confirm the heavy profile. Check the task list before retrying.": "Sunucu ağır profili doğrulamadı. Tekrar denemeden önce görev listesini kontrol edin.",
+  "Target reassessment": "Hedef yeniden değerlendirmesi",
+  "Reassess now": "Şimdi yeniden değerlendir",
+  "Requesting…": "İsteniyor…",
+  "No reassessment requested yet.": "Henüz yeniden değerlendirme istenmedi.",
+  "Last requested {time}": "Son istek {time}",
+  "New assets {count}": "Yeni varlıklar {count}",
+  "Important endpoints {count}": "Önemli uç noktalar {count}",
+  "Reopened cells {count}": "Yeniden açılan hücreler {count}",
+  "Selected {count}": "Seçilen {count}",
+  "No targets selected.": "Hedef seçilmedi.",
+  "{count} more candidate(s) were left out of this bounded pass.": "{count} aday daha bu sınırlı geçişin dışında bırakıldı.",
+  "Reopened cell": "Yeniden açılan hücre",
+  "Target asset": "Hedef varlık",
+  "Previous state: {state}": "Önceki durum: {state}",
+  "Why: {reason}": "Neden: {reason}"
 }

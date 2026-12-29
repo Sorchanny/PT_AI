@@ -3099,5 +3099,20 @@
   "Heavy worker memory profile is no longer available. Switched to standard.": "Profil memori worker berat tidak lagi tersedia. Beralih ke standar.",
   "Could not verify the worker memory profile. Switched to standard.": "Tidak dapat memverifikasi profil memori worker. Beralih ke standar.",
   "Task creation could not be confirmed. Check the task list before retrying.": "Pembuatan tugas tidak dapat dikonfirmasi. Periksa daftar tugas sebelum mencoba lagi.",
-  "The server did not confirm the heavy profile. Check the task list before retrying.": "Server tidak mengonfirmasi profil berat. Periksa daftar tugas sebelum mencoba lagi."
+  "The server did not confirm the heavy profile. Check the task list before retrying.": "Server tidak mengonfirmasi profil berat. Periksa daftar tugas sebelum mencoba lagi.",
+  "Target reassessment": "Penilaian ulang target",
+  "Reassess now": "Nilai ulang sekarang",
+  "Requesting…": "Meminta…",
+  "No reassessment requested yet.": "Belum ada penilaian ulang yang diminta.",
+  "Last requested {time}": "Terakhir diminta {time}",
+  "New assets {count}": "Aset baru {count}",
+  "Important endpoints {count}": "Endpoint penting {count}",
+  "Reopened cells {count}": "Sel dibuka kembali {count}",
+  "Selected {count}": "Dipilih {count}",
+  "No targets selected.": "Tidak ada target yang dipilih.",
+  "{count} more candidate(s) were left out of this bounded pass.": "{count} kandidat lainnya tidak termasuk dalam pass terbatas ini.",
+  "Reopened cell": "Sel dibuka kembali",
+  "Target asset": "Aset target",
+  "Previous state: {state}": "Status sebelumnya: {state}",
+  "Why: {reason}": "Alasan: {reason}"
 }

@@ -3099,5 +3099,20 @@
   "Heavy worker memory profile is no longer available. Switched to standard.": "El perfil de memoria del worker pesado ya no está disponible. Se cambió a estándar.",
   "Could not verify the worker memory profile. Switched to standard.": "No se pudo verificar el perfil de memoria del worker. Se cambió a estándar.",
   "Task creation could not be confirmed. Check the task list before retrying.": "No se pudo confirmar la creación de la tarea. Revisa la lista de tareas antes de volver a intentarlo.",
-  "The server did not confirm the heavy profile. Check the task list before retrying.": "El servidor no confirmó el perfil pesado. Revisa la lista de tareas antes de volver a intentarlo."
+  "The server did not confirm the heavy profile. Check the task list before retrying.": "El servidor no confirmó el perfil pesado. Revisa la lista de tareas antes de volver a intentarlo.",
+  "Target reassessment": "Reevaluación del objetivo",
+  "Reassess now": "Reevaluar ahora",
+  "Requesting…": "Solicitando…",
+  "No reassessment requested yet.": "Aún no se ha solicitado una reevaluación.",
+  "Last requested {time}": "Última solicitud: {time}",
+  "New assets {count}": "Activos nuevos: {count}",
+  "Important endpoints {count}": "Endpoints importantes: {count}",
+  "Reopened cells {count}": "Celdas reabiertas: {count}",
+  "Selected {count}": "Seleccionados: {count}",
+  "No targets selected.": "No hay objetivos seleccionados.",
+  "{count} more candidate(s) were left out of this bounded pass.": "{count} candidato(s) más quedaron fuera de esta pasada acotada.",
+  "Reopened cell": "Celda reabierta",
+  "Target asset": "Activo objetivo",
+  "Previous state: {state}": "Estado anterior: {state}",
+  "Why: {reason}": "Motivo: {reason}"
 }

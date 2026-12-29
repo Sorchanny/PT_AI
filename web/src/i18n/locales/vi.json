@@ -3099,5 +3099,20 @@
   "Heavy worker memory profile is no longer available. Switched to standard.": "Hồ sơ bộ nhớ worker nặng không còn khả dụng. Đã chuyển sang tiêu chuẩn.",
   "Could not verify the worker memory profile. Switched to standard.": "Không thể xác minh hồ sơ bộ nhớ worker. Đã chuyển sang tiêu chuẩn.",
   "Task creation could not be confirmed. Check the task list before retrying.": "Không thể xác nhận việc tạo tác vụ. Hãy kiểm tra danh sách tác vụ trước khi thử lại.",
-  "The server did not confirm the heavy profile. Check the task list before retrying.": "Máy chủ chưa xác nhận cấu hình nặng. Hãy kiểm tra danh sách tác vụ trước khi thử lại."
+  "The server did not confirm the heavy profile. Check the task list before retrying.": "Máy chủ chưa xác nhận cấu hình nặng. Hãy kiểm tra danh sách tác vụ trước khi thử lại.",
+  "Target reassessment": "Đánh giá lại mục tiêu",
+  "Reassess now": "Đánh giá lại ngay",
+  "Requesting…": "Đang yêu cầu…",
+  "No reassessment requested yet.": "Chưa có yêu cầu đánh giá lại.",
+  "Last requested {time}": "Yêu cầu gần nhất {time}",
+  "New assets {count}": "Tài sản mới {count}",
+  "Important endpoints {count}": "Endpoint quan trọng {count}",
+  "Reopened cells {count}": "Ô đã mở lại {count}",
+  "Selected {count}": "Đã chọn {count}",
+  "No targets selected.": "Không có mục tiêu nào được chọn.",
+  "{count} more candidate(s) were left out of this bounded pass.": "{count} ứng viên khác bị bỏ khỏi lượt có giới hạn này.",
+  "Reopened cell": "Ô đã mở lại",
+  "Target asset": "Tài sản mục tiêu",
+  "Previous state: {state}": "Trạng thái trước: {state}",
+  "Why: {reason}": "Lý do: {reason}"
 }

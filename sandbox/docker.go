@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Autumn-27/artex/internal/ratecap"
 	"github.com/Autumn-27/artex/landlock"
 )
 
@@ -114,6 +115,13 @@ type captureRequest struct {
 	on    bool
 	token string // ExecCapture.Token
 	caPEM string
+	// rate is the enforced per-run rate cap the create request carried. It is
+	// independent of capture: it gates connections and plain-HTTP requests even
+	// when traffic capture is off. The zero value is off.
+	rate ratecap.RateCap
+	// mutation is the enforced per-run mutation cap the create request carried.
+	// The zero value is off.
+	mutation ratecap.MutationCap
 }
 
 // labelCaptureCA marks a worker created with the capture CA mount.
@@ -182,6 +190,10 @@ type taskContainers struct {
 	workerCapture        bool
 	workerExtraHosts     string
 	workerRecovered      bool
+	// rateCap and mutationCap are the enforced per-run caps the create request
+	// carried, set into the egress proxy's environment. The zero values are off.
+	rateCap     ratecap.RateCap
+	mutationCap ratecap.MutationCap
 	// cleanupMu serializes creation, recovery on exec, and cleanup for this task.
 	// Commands may execute concurrently, but lifecycle changes share this lock.
 	cleanupMu sync.Mutex
@@ -1888,6 +1900,22 @@ func captureExecEnv(env map[string]string, capture, chained, mounted bool, proxy
 // are length-prefixed: joining with "," and "|" let two different policies
 // (["a,b"] and ["a","b"], or a pattern containing the separator) hash the same,
 // so a changed scope could keep the old proxy and the change would not apply.
+// capsFingerprint renders the run's rate and mutation caps for a proxy
+// recreation fingerprint. An off cap contributes nothing, so a run without caps
+// keeps its old fingerprint. Both the task-execution and the panel-dial setup
+// paths, on both backends, build their fingerprint through this, so a capped
+// task's two paths agree and neither recreates the other's proxy and worker.
+func capsFingerprint(rate ratecap.RateCap, mutation ratecap.MutationCap) string {
+	s := ""
+	if !rate.Off() {
+		s += "|rate=" + rate.Fingerprint()
+	}
+	if !mutation.Off() {
+		s += "|mutation=" + mutation.Fingerprint()
+	}
+	return s
+}
+
 func scopeFingerprint(domains, cidrs []string, deny []DenyRule) string {
 	d := append([]string(nil), domains...)
 	c := append([]string(nil), cidrs...)
@@ -2100,6 +2128,17 @@ func (b *DockerBackend) ensureTaskStateCaptureAdmitted(ctx context.Context, tc *
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if capture != nil {
+		// A run keeps its cap: a later request may hold or tighten it, never
+		// loosen or drop it. Check before the capture CA write or any task-state
+		// change below, so a refused loosening request mutates nothing.
+		if !tc.rateCap.Off() && capture.rate.LooserThan(tc.rateCap) {
+			return nil, fmt.Errorf("%w: the rate cap for task %s may not be loosened or dropped while the run is live", ErrBadRequest, tc.taskID)
+		}
+		if !tc.mutationCap.Off() && capture.mutation.LooserThan(tc.mutationCap) {
+			return nil, fmt.Errorf("%w: the mutation cap for task %s may not be loosened or dropped while the run is live", ErrBadRequest, tc.taskID)
+		}
+	}
 	if capture != nil && capture.on && b.cfg.CaptureUpstream != "" {
 		if err := b.writeCaptureCA(tc.taskID, capture.caPEM); err != nil {
 			return nil, fmt.Errorf("write capture CA: %w", err)
@@ -2111,13 +2150,19 @@ func (b *DockerBackend) ensureTaskStateCaptureAdmitted(ctx context.Context, tc *
 	proxyName := ProxyName(taskID)
 	workerName := "artex-worker-" + taskID
 	if capture != nil {
+		// Cap-loosen already refused above, before any state change.
 		tc.capture = capture.on && b.cfg.CaptureUpstream != ""
 		tc.captureToken = capture.token
+		tc.rateCap = capture.rate
+		tc.mutationCap = capture.mutation
 	}
 	// Capture off keeps the fingerprint of before, so the proxy of a task
 	// that never turns capture on is not recreated. A new capture token (the
 	// panel restarted) recreates a chained proxy, which holds the old one.
 	sh := scopeFingerprint(scopeDomains, scopeCIDRs, denyRules)
+	// The caps are part of the fingerprint, so a run that gains or tightens a cap
+	// gets a new proxy that reads the new cap from its environment.
+	sh += capsFingerprint(tc.rateCap, tc.mutationCap)
 	extraHostsHash := extraHostsFingerprint(b.cfg.TaskExtraHosts)
 	if tc.capture {
 		sh += "|capture=" + b.cfg.CaptureUpstream + "|" + b.cfg.CaptureNet + "|" + tc.captureToken
@@ -2460,6 +2505,12 @@ func (b *DockerBackend) ensureProxyLocked(ctx context.Context, tc *taskContainer
 			EnvCaptureToken+"="+tc.captureToken,
 			fmt.Sprintf("ARTEX_CAPTURE_DIRECT_PORT=%d", DefaultCaptureDirectPort))
 	}
+	for _, kv := range RateCapEnvPairs(tc.rateCap) {
+		proxyEnv = append(proxyEnv, kv[0]+"="+kv[1])
+	}
+	for _, kv := range MutationCapEnvPairs(tc.mutationCap) {
+		proxyEnv = append(proxyEnv, kv[0]+"="+kv[1])
+	}
 	proxySpec := map[string]any{
 		"Image": b.cfg.ProxyImage,
 		"User":  fmt.Sprintf("%d:%d", WorkerUID, WorkerGID),
@@ -2581,6 +2632,10 @@ func (b *DockerBackend) EnsureEgressDial(ctx context.Context, taskID string, req
 	if tc.capture {
 		sh += "|capture=" + b.cfg.CaptureUpstream + "|" + b.cfg.CaptureNet + "|" + tc.captureToken
 	}
+	// Keep the cap in the fingerprint the same way the task-exec path does, so a
+	// capped task's panel dial does not recompute a different hash and recreate
+	// the proxy. The caps themselves ride on tc and are rendered by ensureProxyLocked.
+	sh += capsFingerprint(tc.rateCap, tc.mutationCap)
 	if err := b.ensureProxyLocked(ctx, tc, req.ScopeDomains, req.ScopeCIDRs, req.DenyRules, sh, extraHostsHash, true); err != nil {
 		return EgressDialResponse{}, err
 	}
@@ -2676,6 +2731,12 @@ func (b *DockerBackend) Exec(ctx context.Context, taskID string, req ExecRequest
 	if capture {
 		state.token = req.Capture.Token
 		state.caPEM = req.Capture.CACertPEM
+	}
+	if req.RateCap != nil {
+		state.rate = *req.RateCap
+	}
+	if req.MutationCap != nil {
+		state.mutation = *req.MutationCap
 	}
 	// The snapshot is read inside the admission hold, not after it: a Kill
 	// that takes cleanupMu next bumps the epoch past the snapshot, so the

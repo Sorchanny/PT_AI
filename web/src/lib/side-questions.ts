@@ -36,16 +36,25 @@ export interface SideHistory {
   snapshot: { captured_at: string; model: SideModel; available: boolean; reason: string } | null;
 }
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  return http<T>(path.replace(/^\/api/, ""), { method, body: body === undefined ? undefined : JSON.stringify(body) });
+async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  return http<T>(path.replace(/^\/api/, ""), {
+    method,
+    signal,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 export const sideAPI = {
   // History must be normalized before reaching callers: once items is not an array, the
   // consumer's setState updater throws, and React re-throws updater exceptions at render
   // time — past the caller's catch, so the whole page goes to the error boundary.
-  history: async (parent: string, before = 0) => {
-    const data = await request<Partial<SideHistory>>(`${parent}/side-questions?before=${before}`);
+  history: async (parent: string, before = 0, access = false, signal?: AbortSignal) => {
+    const data = await request<Partial<SideHistory>>(
+      `${parent}/side-questions?before=${before}${access ? "&access=1" : ""}`,
+      "GET",
+      undefined,
+      signal,
+    );
     return {
       items: Array.isArray(data?.items) ? data.items : [],
       current: data?.current ?? null,

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { t } from "@/i18n";
 import { openSSE } from "@/lib/api";
-import { setVisibleInterval } from "@/lib/polling";
+import { loadWithDeadline, setVisibleInterval } from "@/lib/polling";
 import { isBtwCommand, type SideExchange, type SideHistory, sideAPI } from "@/lib/side-questions";
 
 // crypto.randomUUID is only available in secure contexts (https/localhost); it degrades when accessed via IP+http.
@@ -24,6 +24,13 @@ function merge(old: SideExchange[], incoming: SideExchange[]) {
   return [...byID.values()].sort((a, b) => a.ordinal - b.ordinal);
 }
 
+// Replace cached exchanges with an authoritative first page while retaining
+// newer SSE state for the same exchange and preserving ordinal order.
+function replaceHistory(old: SideExchange[], incoming: SideExchange[]) {
+  const ids = new Set(incoming.map((item) => item.id));
+  return merge(old, incoming).filter((item) => ids.has(item.id));
+}
+
 export function useSideQuestions(parent: string | null) {
   const [stateParent, setStateParent] = useState(parent);
   const current = stateParent === parent;
@@ -37,8 +44,11 @@ export function useSideQuestions(parent: string | null) {
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const epoch = useRef(0);
+  const historyVersion = useRef(0);
+  const requests = useRef({ started: 0, first: 0, older: 0 });
+  const streamOwner = useRef<string | undefined>(undefined);
+  const newest = useRef<string | undefined>(undefined);
   const [streamEpoch, setStreamEpoch] = useState(0);
-  const cursor = useRef(0);
   const submitting = useRef(false);
   const retry = useRef<{ question: string; id: string } | null>(null);
   const accepted = useRef<{ id: string; question: string } | null>(null);
@@ -57,22 +67,41 @@ export function useSideQuestions(parent: string | null) {
   }, []);
 
   const load = useCallback(
-    async (before = 0) => {
+    async (before = 0, access = before > 0) => {
       if (!parent) return;
       const version = epoch.current;
+      const history = historyVersion.current;
+      // Only a successful response supersedes an earlier read of the same page.
+      // A failed poll must not discard a successful panel refresh.
+      const page = before ? "older" : "first";
+      const request = ++requests.current.started;
+      const isCurrent = () =>
+        version === epoch.current && history === historyVersion.current && request > requests.current[page];
       try {
-        const data = await sideAPI.history(parent, before);
-        if (version !== epoch.current) return;
-        setItems((old) => merge(old, data.items));
-        restoreFailedDraft(data.items);
-        setSnapshot(data.snapshot);
-        setLoadError("");
-        if (before || !cursor.current) {
-          cursor.current = data.next_cursor;
-          setNextCursor(data.next_cursor);
+        const data = await loadWithDeadline((signal) => sideAPI.history(parent, before, access, signal), 30_000);
+        if (!isCurrent()) return;
+        requests.current[page] = request;
+        // A poll can extend the loaded pages only if it still contains the
+        // previous newest exchange. After expiry or a gap of a full page,
+        // replace the history and its cursor together.
+        const replace = before === 0 && (!data.next_cursor || !data.items.some((item) => item.id === newest.current));
+        if (!before) {
+          newest.current = data.items[0]?.id;
+          // Stop accepting old events before React cleans up the previous stream.
+          if (!data.items.some((item) => item.id === streamOwner.current && item.status === "running")) {
+            streamOwner.current = undefined;
+          }
+          setSnapshot(data.snapshot);
         }
+        if (replace) requests.current.older = requests.current.started;
+        if (before || replace) setNextCursor(data.next_cursor);
+        setItems((old) => (replace ? replaceHistory(old, data.items) : merge(old, data.items)));
+        restoreFailedDraft(data.items);
+        setLoadError("");
       } catch (err) {
-        if (version === epoch.current) setLoadError((err as Error).message);
+        if (isCurrent()) setLoadError((err as Error).message);
+      } finally {
+        if (!before && version === epoch.current && history === historyVersion.current) setLoading(false);
       }
     },
     [parent, restoreFailedDraft],
@@ -80,6 +109,8 @@ export function useSideQuestions(parent: string | null) {
 
   useEffect(() => {
     epoch.current++;
+    historyVersion.current++;
+    newest.current = undefined;
     setStateParent(parent);
     setItems([]);
     setSnapshot(null);
@@ -91,48 +122,34 @@ export function useSideQuestions(parent: string | null) {
     submitting.current = false;
     retry.current = null;
     accepted.current = null;
-    cursor.current = 0;
     if (!parent) {
       setOpen(false);
       setLoading(false);
       return;
     }
-    const version = epoch.current;
     setLoading(true);
-    void sideAPI
-      .history(parent)
-      .then((data) => {
-        if (version !== epoch.current) return;
-        setItems((old) => merge(old, data.items));
-        setSnapshot(data.snapshot);
-        setNextCursor(data.next_cursor);
-        cursor.current = data.next_cursor;
-      })
-      .catch((err: Error) => {
-        if (version === epoch.current) setError(err.message);
-      })
-      .finally(() => {
-        if (version === epoch.current) setLoading(false);
-      });
+    void load();
     return () => {
       epoch.current++;
     };
-  }, [parent]);
+  }, [parent, load]);
 
   useEffect(() => {
     if (!open || !parent) return;
-    void load();
-    const stopPolling = setVisibleInterval(() => void load(), 2000);
-    return stopPolling;
+    historyVersion.current++;
+    void load(0, true);
+    return setVisibleInterval(() => load(), 2000);
   }, [open, parent, load]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reconnect after a clear attempt invalidates older callbacks.
   useEffect(() => {
     if (!runningID) return;
     const version = epoch.current;
+    streamOwner.current = runningID;
+    const active = () => version === epoch.current && streamOwner.current === runningID;
     const stream = openSSE(`/api/side-questions/${runningID}/events`);
     stream.addEventListener("snapshot", (event) => {
-      if (version !== epoch.current) return;
+      if (!active()) return;
       try {
         const item = JSON.parse((event as MessageEvent).data) as SideExchange;
         if (item.id !== runningID) return;
@@ -143,10 +160,21 @@ export function useSideQuestions(parent: string | null) {
         setError(t("Failed to parse side-question data; please reopen the panel"));
       }
     });
-    stream.addEventListener("cleared", () => {
+    const onCleared = (event: Event) => {
       stream.close();
-      if (version === epoch.current) setItems([]);
-    });
+      if (!active()) return;
+      streamOwner.current = undefined;
+      historyVersion.current++;
+      newest.current = undefined;
+      if (accepted.current?.id === runningID) accepted.current = null;
+      // A reconnect can miss "cleared" entirely if the session expired offline.
+      if (event.type === "notfound") setSnapshot(null);
+      setItems([]);
+      setNextCursor(0);
+      setLoading(false);
+    };
+    stream.addEventListener("cleared", onCleared);
+    stream.addEventListener("notfound", onCleared);
     return () => stream.close();
   }, [runningID, streamEpoch, restoreFailedDraft]);
 
@@ -163,6 +191,9 @@ export function useSideQuestions(parent: string | null) {
     try {
       const item = await sideAPI.ask(parent, question, retry.current.id);
       if (version !== epoch.current) return;
+      // Only a first page can replace the accepted item. Keep earlier pages
+      // in flight until a refresh actually replaces the history.
+      requests.current.first = requests.current.started;
       setItems((old) => merge(old, [item]));
       accepted.current = { id: item.id, question };
       setDraft("");
@@ -198,12 +229,15 @@ export function useSideQuestions(parent: string | null) {
     submitting.current = true;
     setBusy(true);
     const version = ++epoch.current;
+    historyVersion.current++;
     try {
       await sideAPI.clear(parent);
       if (version !== epoch.current) return;
+      historyVersion.current++;
+      newest.current = undefined;
       setItems([]);
       setNextCursor(0);
-      cursor.current = 0;
+      setLoading(false);
       setError("");
       retry.current = null;
       accepted.current = null;

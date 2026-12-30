@@ -34,7 +34,8 @@ type sideQuestionState struct {
 	mu           sync.Mutex
 	commands     chan struct{} // serialize admission, clear and checkpoint writes
 	pending      map[string]sidequestion.Snapshot
-	persistedAt  map[string]time.Time // last successful checkpoint per session
+	expiring     map[string]chan struct{} // session key to retention commit completion
+	persistedAt  map[string]time.Time     // last successful checkpoint per session
 	seen         map[string][2]int64
 	runs         map[string]sideRun
 	done         chan struct{}
@@ -59,6 +60,7 @@ func newSideQuestionState() *sideQuestionState {
 	return &sideQuestionState{
 		commands:    make(chan struct{}, 1),
 		pending:     make(map[string]sidequestion.Snapshot),
+		expiring:    make(map[string]chan struct{}),
 		persistedAt: make(map[string]time.Time),
 		seen:        make(map[string][2]int64),
 		runs:        make(map[string]sideRun),
@@ -70,6 +72,14 @@ func (st *sideQuestionState) publish(snap sidequestion.Snapshot) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	key := snap.Parent.Key()
+	// If expiry already won, publish into the new session after commit.
+	// Other sessions and the checkpoint flusher remain free to proceed.
+	for st.expiring[key] != nil {
+		done := st.expiring[key]
+		st.mu.Unlock()
+		<-done
+		st.mu.Lock()
+	}
 	old, ok := st.seen[key]
 	if ok && (old[0] > snap.RunID || old[0] == snap.RunID && old[1] >= snap.Version) {
 		return
@@ -403,6 +413,13 @@ func (s *Server) handleSideQuestions(w http.ResponseWriter, r *http.Request, p s
 		return
 	}
 	if r.Method == "GET" {
+		// Parent switches preload history and open panels poll every two seconds.
+		if r.URL.Query().Get("access") == "1" {
+			if err := s.m.pg.TouchSideSession(r.Context(), key); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+		}
 		snap, err := s.sideSnapshot(r.Context(), p)
 		if err != nil {
 			writeErr(w, 500, err.Error())
@@ -457,6 +474,10 @@ func (s *Server) handleSideQuestions(w http.ResponseWriter, r *http.Request, p s
 	defer s.unlockSideCommands()
 	if p.TaskID > 0 && s.engine.IsDeleting(strconv.FormatInt(p.TaskID, 10)) {
 		writeErr(w, 409, "task is being archived or deleted")
+		return
+	}
+	if err := s.m.pg.TouchSideSession(r.Context(), key); err != nil {
+		writeErr(w, 500, err.Error())
 		return
 	}
 	if existing, err := s.m.pg.ExistingSideRequest(r.Context(), key, in.ClientID); err != nil {
@@ -646,7 +667,7 @@ func (s *Server) sideEvents(w http.ResponseWriter, r *http.Request) {
 	queryCtx, cancelQuery := context.WithCancel(r.Context()) // a slow query must not hold the shutdown
 	defer cancelQuery()
 	defer context.AfterFunc(s.ctx, cancelQuery)()
-	first, err := s.m.pg.SideRequest(queryCtx, id)
+	first, err := s.m.pg.SideRequestForStream(queryCtx, id)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
